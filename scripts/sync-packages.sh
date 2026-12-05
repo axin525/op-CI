@@ -48,8 +48,10 @@ fetch() {
 # 默认主题 vantage（主题 + 配套设置应用）
 fetch "anothaDev/luci-theme-vantage" "main" luci-theme-vantage luci-app-vantage
 
-# DNS 分流 mosdns（核心 + LuCI + v2dat 数据生成工具）
-fetch "sbwml/luci-app-mosdns" "v5" luci-app-mosdns mosdns v2dat
+# DNS 分流 mosdns（核心 + LuCI + geo2txt 数据转换工具）
+# geo2txt 是 luci-app-mosdns 的 LUCI_DEPENDS，缺失会导致 apk install 阶段报 "no such package"
+# 注意：v5 分支没有 v2dat 目录（旧版遗留），不要拉
+fetch "sbwml/luci-app-mosdns" "v5" luci-app-mosdns mosdns geo2txt
 
 # 注：流量统计使用 feeds 自带的 nlbwmon，无需第三方同步
 # 注：磁盘管理插件已移除
