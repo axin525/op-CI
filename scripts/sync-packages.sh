@@ -51,11 +51,7 @@ fetch "anothaDev/luci-theme-vantage" "main" luci-theme-vantage luci-app-vantage
 # DNS 分流 mosdns（核心 + LuCI + v2dat 数据生成工具）
 fetch "sbwml/luci-app-mosdns" "v5" luci-app-mosdns mosdns v2dat
 
-# 迷你磁盘管理
-fetch "4IceG/luci-app-mini-diskmanager" "main" luci-app-mini-diskmanager
-
-# 移除源码自带的旧版 vnstat/vnstati（通用配置使用 2.x）
-drop_from_feeds "vnstat"
-drop_from_feeds "vnstati"
+# 注：流量统计使用 feeds 自带的 nlbwmon，无需第三方同步
+# 注：磁盘管理插件已移除
 
 echo "[sync] 第三方包同步完成"
