@@ -17,7 +17,7 @@ on:
         required: false
         default: 'both'
         type: choice
-        options: [both, yes, no]
+        options: [both, 'yes', 'no']
       packages:
         description: '临时插件调整，每行一个 CONFIG_PACKAGE_xxx=y/n'
         required: false
