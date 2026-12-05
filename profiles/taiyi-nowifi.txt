@@ -1,0 +1,4 @@
+# 太乙 RE-CS-07 — IPQ60XX / 无 WiFi（硬件无无线，源码已排除 ath11k）
+CONFIG_TARGET_qualcommax=y
+CONFIG_TARGET_qualcommax_ipq60xx=y
+CONFIG_TARGET_DEVICE_qualcommax_ipq60xx_DEVICE_jdcloud_re-cs-07=y

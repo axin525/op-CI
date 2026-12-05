@@ -1,0 +1,5 @@
+# WorkBuddy 会话数据
+.workbuddy/
+
+# 本地详细文档（仅在本地保留，不发布到仓库）
+DETAILS.local.md

@@ -1,0 +1,6 @@
+# 强制 LF 换行，避免 Windows 签出后 CRLF 影响 Linux runner 上的 shell 脚本与 YAML
+* text=auto eol=lf
+*.sh text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.txt text eol=lf

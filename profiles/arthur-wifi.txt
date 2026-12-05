@@ -1,0 +1,4 @@
+# 京东云亚瑟 RE-SS-01（AX1800 Pro）— IPQ60XX / 带 WiFi
+CONFIG_TARGET_qualcommax=y
+CONFIG_TARGET_qualcommax_ipq60xx=y
+CONFIG_TARGET_DEVICE_qualcommax_ipq60xx_DEVICE_jdcloud_re-ss-01=y

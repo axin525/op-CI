@@ -1,0 +1,5 @@
+# 京东云亚瑟 RE-SS-01（AX1800 Pro）— IPQ60XX / 无 WiFi
+# ath11k 关闭由 scripts/apply-defaults.sh 按 CI_WIFI=WIFI-NO 统一处理
+CONFIG_TARGET_qualcommax=y
+CONFIG_TARGET_qualcommax_ipq60xx=y
+CONFIG_TARGET_DEVICE_qualcommax_ipq60xx_DEVICE_jdcloud_re-ss-01=y

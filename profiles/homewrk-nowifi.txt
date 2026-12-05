@@ -1,0 +1,5 @@
+# Linksys HomeWRK — IPQ807X / 无 WiFi
+# ath11k 关闭由 scripts/apply-defaults.sh 按 CI_WIFI=WIFI-NO 统一处理
+CONFIG_TARGET_qualcommax=y
+CONFIG_TARGET_qualcommax_ipq807x=y
+CONFIG_TARGET_DEVICE_qualcommax_ipq807x_DEVICE_linksys_homewrk=y

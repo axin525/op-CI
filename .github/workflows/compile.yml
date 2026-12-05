@@ -1,0 +1,246 @@
+name: Compile Core
+
+on:
+  workflow_call:
+    inputs:
+      profile:
+        required: true
+        type: string
+      label:
+        required: true
+        type: string
+      hostname:
+        required: true
+        type: string
+      ssid:
+        required: true
+        type: string
+      password:
+        required: true
+        type: string
+      wifi:
+        required: true
+        type: string
+      theme:
+        required: true
+        type: string
+      ip:
+        required: true
+        type: string
+      owner:
+        required: true
+        type: string
+      source_repo:
+        required: true
+        type: string
+      source_branch:
+        required: true
+        type: string
+      packages:
+        required: false
+        type: string
+        default: ''
+      dry_run:
+        required: false
+        type: boolean
+        default: false
+
+env:
+  TZ: Asia/Shanghai
+
+jobs:
+  firmware:
+    name: ${{ inputs.label }}
+    runs-on: ubuntu-latest
+    steps:
+      # ---------- 环境准备 ----------
+      - name: Checkout CI
+        uses: actions/checkout@v4
+
+      - name: Free disk space
+        uses: jlumbroso/free-disk-space@main
+        with:
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: true
+          docker-images: true
+          preinstalled-runtimes: false
+          swap-storage: false
+
+      - name: Install build dependencies
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            bc bison build-essential ccache clang cmake cpio curl \
+            device-tree-compiler dos2unix file flex gawk genisoimage git \
+            libncurses-dev libssl-dev libelf-dev libdw-dev libbpf-dev lld llvm \
+            ninja-build patch perl pkgconf python3 python3-dev python3-setuptools \
+            python3-pyelftools python3-packaging qemu-utils rsync swig unzip wget \
+            xz-utils zlib1g-dev zstd
+          sudo apt-get clean
+
+      - name: Prepare values
+        id: values
+        run: |
+          echo "BUILD_DATE=$(date +'%y.%m.%d-%H.%M.%S')" >> "$GITHUB_ENV"
+          echo "BUILD_NAME=${{ inputs.profile }}-${{ inputs.owner }}-${{ inputs.source_branch }}-$(date +'%y.%m.%d-%H.%M.%S')" >> "$GITHUB_ENV"
+          echo "CACHE_KEY=opci-${{ inputs.source_repo }}-${{ inputs.source_branch }}-${{ inputs.profile }}" >> "$GITHUB_ENV"
+
+      - name: Mount build disk
+        run: |
+          sudo mkdir -p /mnt/opbuild
+          sudo chown "$USER":"$USER" /mnt/opbuild
+          ln -s /mnt/opbuild "$GITHUB_WORKSPACE/source"
+
+      # ---------- 源码与缓存 ----------
+      - name: Clone source
+        id: clone
+        run: |
+          git clone --depth=1 --single-branch \
+            --branch "${{ inputs.source_branch }}" \
+            "https://github.com/${{ inputs.source_repo }}.git" ./source/
+          cd ./source/
+          commit=$(git rev-parse HEAD)
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "SOURCE_COMMIT=$commit" >> "$GITHUB_ENV"
+
+          # 海外 runner 不可达的国内镜像源
+          MIRROR="./scripts/projectsmirrors.json"
+          if [ -f "$MIRROR" ]; then
+            jq 'del(.[][] | select(test(".cn/|tencent|aliyun")))' "$MIRROR" > "$MIRROR.tmp"
+            mv "$MIRROR.tmp" "$MIRROR"
+          fi
+
+      - name: Restore cache
+        if: ${{ !inputs.dry_run }}
+        uses: actions/cache@v4
+        with:
+          path: |
+            ./source/.ccache
+            ./source/staging_dir/host*
+            ./source/staging_dir/tool*
+          key: ${{ env.CACHE_KEY }}-${{ steps.clone.outputs.commit }}
+          restore-keys: ${{ env.CACHE_KEY }}-
+
+      - name: Prepare scripts
+        run: |
+          find "$GITHUB_WORKSPACE/scripts" -type f -name "*.sh" -exec dos2unix {} \; -exec chmod +x {} \;
+
+      # ---------- 定制 ----------
+      - name: Update feeds
+        run: |
+          cd ./source/
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+
+      - name: Sync third-party packages
+        run: |
+          cd ./source/
+          bash "$GITHUB_WORKSPACE/scripts/sync-packages.sh" "$PWD"
+
+      - name: Compose config
+        env:
+          CI_IP: ${{ inputs.ip }}
+          CI_NAME: ${{ inputs.hostname }}
+          CI_THEME: ${{ inputs.theme }}
+          CI_SSID: ${{ inputs.ssid }}
+          CI_WORD: ${{ inputs.password }}
+          CI_WIFI: ${{ inputs.wifi }}
+          CI_DATE: ${{ env.BUILD_DATE }}
+          CI_OWNER: ${{ inputs.owner }}
+          CI_PACKAGES: ${{ inputs.packages }}
+        run: |
+          cd ./source/
+          # 机型 profile + 通用配置
+          cat "$GITHUB_WORKSPACE/profiles/${{ inputs.profile }}.txt" \
+              "$GITHUB_WORKSPACE/profiles/common.txt" > .config
+          # 默认设置脚本（IP/主机名/主题/WiFi）
+          bash "$GITHUB_WORKSPACE/scripts/apply-defaults.sh" "$PWD"
+          # 生成最终配置
+          make defconfig -j"$(nproc)"
+
+      - name: Config summary
+        run: |
+          cd ./source/
+          echo "===== 选中插件 ====="
+          grep -E '^CONFIG_PACKAGE_.*=y$' .config | sed 's/^CONFIG_PACKAGE_//;s/=y$//' | sort | head -80 || true
+          echo "===== WiFi 变体: ${{ inputs.wifi }} ====="
+          echo "===== 目标地址: ${{ inputs.ip }} ====="
+
+      # ---------- 编译（dry_run 跳过） ----------
+      - name: Download packages
+        if: ${{ !inputs.dry_run }}
+        run: |
+          cd ./source/
+          make download -j"$(nproc)"
+
+      - name: Compile firmware
+        if: ${{ !inputs.dry_run }}
+        run: |
+          cd ./source/
+          make -j"$(nproc)" || make -j1 V=s
+
+      - name: Save cache
+        if: ${{ !inputs.dry_run && success() }}
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ./source/.ccache
+            ./source/staging_dir/host*
+            ./source/staging_dir/tool*
+          key: ${{ env.CACHE_KEY }}-${{ env.SOURCE_COMMIT }}
+
+      # ---------- 打包与发布 ----------
+      - name: Package artifacts
+        if: ${{ !inputs.dry_run }}
+        run: |
+          cd ./source/
+          mkdir -p ./upload/
+          cp .config "./upload/Config-${BUILD_NAME}.txt"
+
+          # 收集固件文件
+          find ./bin/targets -type f \( -name '*.bin' -o -name '*.ubi' \) -print0 | while IFS= read -r -d '' f; do
+            base=$(basename "$f")
+            ext="${base##*.}"
+            stem="${base%.*}"
+            mv "$f" "./upload/${stem}-${BUILD_NAME}.${ext}"
+          done
+
+          echo "===== 待发布文件 ====="
+          ls -lh ./upload/
+
+      - name: Check tag exists
+        id: tag
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view "$BUILD_NAME" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "Release $BUILD_NAME 已存在，跳过以保留历史"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish release
+        if: ${{ !inputs.dry_run && steps.tag.outputs.exists != 'true' }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.BUILD_NAME }}
+          files: ./source/upload/*
+          body: |
+            ## ${{ inputs.label }}
+
+            - 源码：https://github.com/${{ inputs.source_repo }} (${{ inputs.source_branch }})
+            - 提交：${{ env.SOURCE_COMMIT }}
+            - 配置：${{ inputs.profile }}（WiFi：${{ inputs.wifi }}）
+            - 管理地址：${{ inputs.ip }}
+            - 主机名：${{ inputs.hostname }}
+            - WiFi 名称：${{ inputs.wifi == 'WIFI-YES' && inputs.ssid || '无' }}
+            - WiFi 密码：${{ inputs.wifi == 'WIFI-YES' && '(空密码/开放网络)' || '无' }}
+            - 主题：${{ inputs.theme }}
+
+            固件按「现状」提供，刷机前请备份。

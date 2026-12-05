@@ -1,0 +1,47 @@
+name: Housekeeping
+
+on:
+  schedule:
+    # 每周日 UTC 20:00（北京周一 04:00）清理缓存
+    - cron: '0 20 * * 0'
+  workflow_dispatch:
+    inputs:
+      clear_cache:
+        description: '清空全部编译缓存'
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Clean old workflow runs
+        uses: Mattraks/delete-workflow-runs@main
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          retain_days: 30
+          keep_minimum_runs: 10
+
+      - name: Clear build caches
+        if: ${{ inputs.clear_cache != false }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          echo "清理 op-CI 编译缓存..."
+          gh cache list --repo "$GH_REPO" --limit 100 --json id,key | \
+            python3 -c "
+          import json,sys
+          for item in json.load(sys.stdin):
+              if item['key'].startswith('opci-'):
+                  print(item['id'])
+          " | while read -r id; do
+            [ -n "$id" ] && gh cache delete "$id" --repo "$GH_REPO" || true
+          done
+          echo "缓存清理完成（Release / Tag 保留不动）"
